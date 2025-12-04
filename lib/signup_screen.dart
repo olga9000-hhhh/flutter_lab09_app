@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -12,6 +13,11 @@ class _SignupScreenState extends State<SignupScreen> {
   final _nameController = TextEditingController();
   final _loginController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _dio = Dio();
+  bool _isLoading = false;
+
+  // ⚠️ ВАЖЛИВО: Замініть на ваш унікальний субдомен!
+  static const String requestCatcherUrl = 'https://mylabacros12.requestcatcher.com/';
 
   @override
   void dispose() {
@@ -45,28 +51,78 @@ class _SignupScreenState extends State<SignupScreen> {
     return null;
   }
 
-  void _handleSignup() {
+  Future<void> _handleSignup() async {
     if (_formKey.currentState!.validate()) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text("Успіх"),
-          content: Text(
-            "Ім'я: ${_nameController.text}\n"
-                "Логін: ${_loginController.text}\n"
-                "Реєстрація виконана успішно!",
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        // Відправка даних на requestcatcher.com
+        final response = await _dio.post(
+          '${requestCatcherUrl}signup',
+          data: {
+            'name': _nameController.text,
+            'login': _loginController.text,
+            'password': _passwordController.text,
+            'action': 'signup',
+            'timestamp': DateTime.now().toIso8601String(),
+          },
+          options: Options(
+            headers: {
+              'Content-Type': 'application/json',
+            },
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.pop(context);
-              },
-              child: const Text("OK"),
+        );
+
+        if (!mounted) return;
+
+        setState(() {
+          _isLoading = false;
+        });
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text("Успіх"),
+            content: Text(
+              "Ім'я: ${_nameController.text}\n"
+                  "Логін: ${_loginController.text}\n"
+                  "Дані надіслано на RequestCatcher!\n"
+                  "Статус: ${response.statusCode}",
             ),
-          ],
-        ),
-      );
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pop(context);
+                },
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+
+        setState(() {
+          _isLoading = false;
+        });
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text("Помилка"),
+            content: Text("Не вдалося надіслати запит: $e"),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      }
     }
   }
 
@@ -94,6 +150,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       labelText: 'Name',
                     ),
                     validator: _validateName,
+                    enabled: !_isLoading,
                   ),
                   const SizedBox(height: 15),
                   TextFormField(
@@ -102,6 +159,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       labelText: 'Login',
                     ),
                     validator: _validateLogin,
+                    enabled: !_isLoading,
                   ),
                   const SizedBox(height: 15),
                   TextFormField(
@@ -111,15 +169,27 @@ class _SignupScreenState extends State<SignupScreen> {
                       labelText: 'Password',
                     ),
                     validator: _validatePassword,
+                    enabled: !_isLoading,
                   ),
                   const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: _handleSignup,
-                    child: const Text("Sign up"),
+                    onPressed: _isLoading ? null : _handleSignup,
+                    child: _isLoading
+                        ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text("Sign up"),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton(
-                    onPressed: () {
+                    onPressed: _isLoading
+                        ? null
+                        : () {
                       Navigator.pop(context);
                     },
                     child: const Text("Back"),

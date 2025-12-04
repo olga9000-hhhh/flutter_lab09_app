@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key});
@@ -10,6 +11,11 @@ class ResetPasswordScreen extends StatefulWidget {
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  final _dio = Dio();
+  bool _isLoading = false;
+
+  // ⚠️ ВАЖЛИВО: Замініть на ваш унікальний субдомен!
+  static const String requestCatcherUrl = 'https://mylabacros12.requestcatcher.com/';
 
   @override
   void dispose() {
@@ -34,27 +40,76 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     return null;
   }
 
-  void _handleReset() {
+  Future<void> _handleReset() async {
     if (_formKey.currentState!.validate()) {
-      showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text("Успіх"),
-          content: Text(
-            "Інструкції для відновлення пароля "
-                "надіслано на ${_emailController.text}",
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        // Відправка даних на requestcatcher.com
+        final response = await _dio.post(
+          '${requestCatcherUrl}reset',
+          data: {
+            'email': _emailController.text,
+            'action': 'reset_password',
+            'timestamp': DateTime.now().toIso8601String(),
+          },
+          options: Options(
+            headers: {
+              'Content-Type': 'application/json',
+            },
           ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.pop(context);
-              },
-              child: const Text("OK"),
+        );
+
+        if (!mounted) return;
+
+        setState(() {
+          _isLoading = false;
+        });
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text("Успіх"),
+            content: Text(
+              "Інструкції для відновлення пароля "
+                  "надіслано на ${_emailController.text}\n\n"
+                  "Дані також надіслано на RequestCatcher!\n"
+                  "Статус: ${response.statusCode}",
             ),
-          ],
-        ),
-      );
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pop(context);
+                },
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+
+        setState(() {
+          _isLoading = false;
+        });
+
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text("Помилка"),
+            content: Text("Не вдалося надіслати запит: $e"),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      }
     }
   }
 
@@ -83,15 +138,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                       labelText: 'Email',
                     ),
                     validator: _validateEmail,
+                    enabled: !_isLoading,
                   ),
                   const SizedBox(height: 20),
                   ElevatedButton(
-                    onPressed: _handleReset,
-                    child: const Text("Reset"),
+                    onPressed: _isLoading ? null : _handleReset,
+                    child: _isLoading
+                        ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text("Reset"),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton(
-                    onPressed: () {
+                    onPressed: _isLoading
+                        ? null
+                        : () {
                       Navigator.pop(context);
                     },
                     child: const Text("Back"),
